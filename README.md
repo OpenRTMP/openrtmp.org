@@ -78,8 +78,9 @@ scripts/dev-router.php            php -S router that answers 404 for missing pag
 ## Sitemap
 
 `sitemap.xml` is generated, not hand-edited. Each `<lastmod>` is the date of the
-most recent commit that touched that page's `index.php`, so the sitemap cannot
-drift away from the content it describes.
+most recent commit that touched that page's `index.php` or one of the extra
+files the page depends on, so the sitemap cannot drift away from the content it
+describes.
 
 ```bash
 scripts/generate-sitemap.sh          # rewrite sitemap.xml

@@ -18,7 +18,28 @@ const OPENRTMP_BENCH_CI_ID = 'ci';
 const OPENRTMP_BENCH_CI_TTL = 900;         // seconds a cached copy counts as fresh
 const OPENRTMP_BENCH_CI_STALE_TTL = 604800; // seconds a stale copy may still be used
 const OPENRTMP_BENCH_CI_FAIL_TTL = 300;     // back off this long after a failed fetch
+// Suffix of the back-off marker written next to a cache file.
+const OPENRTMP_BENCH_CI_FAIL_SUFFIX = '.failed';
 const OPENRTMP_BENCH_CI_MAX_BYTES = 2097152;
+// Without a private cache directory, cap the upstream work one request may do.
+// The page needs the two latest documents plus the release list; historical
+// releases are skipped instead of risking the PHP-FPM execution limit.
+const OPENRTMP_BENCH_CI_MAX_UNCACHED_FETCHES = 6;
+// Reserve this many of the uncached slots for the two latest-run documents, so
+// historical releases cannot starve the preview.
+const OPENRTMP_BENCH_CI_PREVIEW_RESERVE = 2;
+
+/**
+ * Per-request counters of the upstream fetch budget. A download that lands in
+ * the cache refunds its slot (see benchCiReturnFetchSlot), so a working cache
+ * lets one request warm more documents; a cache that cannot be written keeps
+ * the plain cap and backs off instead.
+ */
+function &benchCiFetchBudget(): array
+{
+  static $budget = ['fetches' => 0, 'preview' => 0, 'refunds' => 0];
+  return $budget;
+}
 
 /**
  * Base URL of the raw `bench/latest.json` files. A constant, never request or
@@ -35,6 +56,46 @@ function benchCiBase(): string
 function benchCiIsFileUrl(string $url): bool
 {
   return strncmp($url, 'file://', 7) === 0;
+}
+
+/**
+ * Reserve one upstream fetch slot for this request. Local file:// reads are
+ * free. At least OPENRTMP_BENCH_CI_PREVIEW_RESERVE slots stay available for
+ * the latest-run documents even when historical releases are requested first.
+ */
+function benchCiTakeFetchSlot(string $url): bool
+{
+  if (benchCiIsFileUrl($url)) {
+    return true;
+  }
+  $budget = &benchCiFetchBudget();
+  $isPreview = substr($url, -strlen('/bench/latest.json')) === '/bench/latest.json';
+  $reserve = max(0, OPENRTMP_BENCH_CI_PREVIEW_RESERVE - $budget['preview']);
+  $allowed = $isPreview
+    ? $budget['preview'] < OPENRTMP_BENCH_CI_PREVIEW_RESERVE
+    : $budget['fetches'] < OPENRTMP_BENCH_CI_MAX_UNCACHED_FETCHES - $reserve;
+  if (!$allowed) {
+    return false;
+  }
+  if ($isPreview) {
+    $budget['preview']++;
+  }
+  $budget['fetches']++;
+  return true;
+}
+
+/**
+ * Give a slot back after the download was written to the cache: the next
+ * request within the TTL reuses it instead of fetching again. Bounded to one
+ * extra cap, so even a cold cache spends at most twice the plain budget.
+ */
+function benchCiReturnFetchSlot(): void
+{
+  $budget = &benchCiFetchBudget();
+  if ($budget['fetches'] > 0 && $budget['refunds'] < OPENRTMP_BENCH_CI_MAX_UNCACHED_FETCHES) {
+    $budget['refunds']++;
+    $budget['fetches']--;
+  }
 }
 
 /**
@@ -218,26 +279,43 @@ function benchCiCached(string $cache, int $maxAge, callable $valid): ?array
  */
 function benchCiRefresh(string $url, string $cache, callable $valid): ?array
 {
-  $failed = $cache . '.failed';
-  $failedAge = benchCiAge($failed);
-  if ($failedAge !== null && $failedAge >= 0 && $failedAge < OPENRTMP_BENCH_CI_FAIL_TTL) {
-    return null;
-  }
-  $body = benchCiHttpGet($url);
-  $data = benchCiDecode($body);
+  $failedAge = benchCiAge($cache . OPENRTMP_BENCH_CI_FAIL_SUFFIX);
+  $backedOff = $failedAge !== null && $failedAge >= 0 && $failedAge < OPENRTMP_BENCH_CI_FAIL_TTL;
+  return $backedOff || !benchCiTakeFetchSlot($url)
+    ? null
+    : benchCiStore($cache, benchCiHttpGet($url), $valid);
+}
+
+/**
+ * Validate a downloaded body and store it in the cache. A valid body that
+ * cannot be persisted is still returned, but it records a back-off marker:
+ * otherwise a host whose cache writes fail would download it again on every
+ * request. A stored document refunds its fetch slot.
+ *
+ * @param string|false $body
+ */
+function benchCiStore(string $cache, $body, callable $valid): ?array
+{
+  $failed = $cache . OPENRTMP_BENCH_CI_FAIL_SUFFIX;
+  $data = benchCiDecode(is_string($body) ? $body : null);
   if ($data === null || !$valid($data)) {
     @touch($failed);
     return null;
   }
   $dir = benchCiCacheDir();
   $tmp = $dir === null ? false : @tempnam($dir, 'openrtmp-bench-');
-  if ($tmp !== false) {
-    $written = @file_put_contents($tmp, $body);
-    if ($written !== strlen($body) || !@rename($tmp, $cache)) {
-      @unlink($tmp);
-    }
+  $stored = $tmp !== false
+    && @file_put_contents($tmp, $body) === strlen($body)
+    && @rename($tmp, $cache);
+  if ($tmp !== false && !$stored) {
+    @unlink($tmp);
   }
-  @unlink($failed);
+  if ($stored) {
+    benchCiReturnFetchSlot();
+    @unlink($failed);
+  } else {
+    @touch($failed);
+  }
   return $data;
 }
 
@@ -247,7 +325,11 @@ function benchCiFetchJson(string $url, callable $valid): ?array
   $cache = benchCiCachePath($url);
   if ($cache === null) {
     // Without a private cache directory the document is fetched every time,
-    // but never stored where another user could plant one.
+    // but never stored where another user could plant one. Bound the number of
+    // blocking upstream fetches per request so a cold host stays fail-soft.
+    if (!benchCiTakeFetchSlot($url)) {
+      return null;
+    }
     $data = benchCiDecode(benchCiHttpGet($url));
     return $data !== null && $valid($data) ? $data : null;
   }
