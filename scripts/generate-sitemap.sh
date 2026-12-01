@@ -2,8 +2,8 @@
 # Generate sitemap.xml with <lastmod> taken from each page's git history.
 #
 # The lastmod of a URL is the committer date of the most recent commit that
-# touched the page's index.php, so the sitemap cannot drift away from the
-# content it describes.
+# touched the page's index.php or any dependency file listed for that page,
+# so the sitemap cannot drift away from the content it describes.
 #
 # Usage:
 #   scripts/generate-sitemap.sh              # rewrite sitemap.xml in place

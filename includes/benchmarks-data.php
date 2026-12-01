@@ -624,8 +624,11 @@ function benchRuns(): array
 {
   static $all = null;
   if ($all === null) {
-    $all = benchReleaseRuns();
+    // Fetch the preview first: when no private cache is available the
+    // uncached work cap is shared, and historical release documents must not
+    // starve the two latest-run documents.
     $ci = benchCiRun();
+    $all = benchReleaseRuns();
     if ($ci !== null) {
       $all[OPENRTMP_BENCH_CI_ID] = $ci;
     }
