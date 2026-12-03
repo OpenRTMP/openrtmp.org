@@ -48,7 +48,7 @@ $interopEntries = [
       <div class="section-head">
         <span class="eyebrow">Getestet, nicht behauptet</span>
         <h2>Geprüfte Interoperabilität</h2>
-        <p>Das sind Werkzeuge, gegen die OpenRTMP tatsächlich getestet wird &mdash; in der <a href="https://github.com/OpenRTMP/librtmp2/tree/main/tests/interop">Interop-Suite von librtmp2</a> oder in einer veröffentlichten Anleitung. Keine Liste von Firmen oder Logos.</p>
+        <p>Das sind Werkzeuge, gegen die OpenRTMP tatsächlich getestet wird &mdash; in der <a href="https://github.com/OpenRTMP/librtmp2/tree/main/tests/interop">Interop-Suite von librtmp2</a> oder in einer veröffentlichten Anleitung. Keine Liste von Firmen oder Logos. Versionierte Zeilen, ungetestete Gegenstellen und wie du deine eigene ergänzt: <a href="https://github.com/OpenRTMP/librtmp2/blob/main/docs/interop.md">Interoperabilitäts-Matrix</a>.</p>
       </div>
       <div class="grid-2 guide-grid">
         <?php foreach ($interopEntries as $entry): ?>

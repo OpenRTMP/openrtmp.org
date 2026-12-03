@@ -85,7 +85,7 @@ docker compose -f compose.quickstart.yml up -d</code></pre>
         <p>Verify encoder availability and the selected streaming service/output capabilities. Update OBS and GPU drivers where appropriate, and confirm that the encoder works for a local HEVC recording before debugging the network path.</p>
 
         <h3>The stream works with H.264 but disconnects with HEVC</h3>
-        <p>Capture the exact OBS version, encoder, server version, and logs. Then test against the <a href="https://github.com/OpenRTMP/librtmp2#implementation-status" target="_blank" rel="noopener">librtmp2 implementation status</a> and report a reproducible interoperability issue if the enhanced packet path fails.</p>
+        <p>Capture the exact OBS version, encoder, server version, and logs. Then test against the <a href="https://github.com/OpenRTMP/librtmp2#implementation-status" target="_blank" rel="noopener">librtmp2 implementation status</a> and the <a href="https://github.com/OpenRTMP/librtmp2/blob/main/docs/interop.md" target="_blank" rel="noopener">interoperability matrix</a>, which shows which combinations are actually verified and which are still untested. Report a reproducible interoperability issue if the enhanced packet path fails.</p>
 
         <h2 id="next">HEVC or AV1?</h2>
         <p>Both codecs can be signaled through E-RTMP, but hardware availability and downstream compatibility differ. If you also want to evaluate AV1, see <a href="/guides/av1-over-rtmp/">AV1 over RTMP</a>. For the protocol-level differences, see <a href="/guides/rtmp-vs-enhanced-rtmp/">RTMP vs E-RTMP</a>.</p>
